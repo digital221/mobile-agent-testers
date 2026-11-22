@@ -14,26 +14,32 @@ Template and full docs: https://github.com/pierridotite/mobile-agent-testers
 
 ## 1. Tell the user the rules before anything else
 
-- Runners are free only for **public** repos (about 20 jobs at once, 5 on
-  macOS, on the Free plan; check GitHub's current docs). In a private repo,
-  macOS minutes count 10x.
-- GitHub's terms reserve hosted runners for the project of the repository.
-  Fine: open-source app, or testers inside the app's own repo. Grey zone:
-  pulling a closed-source app into a public repo only to get free Macs. Say
-  so, and offer the private-repo or self-hosted alternative.
-- A Claude Pro/Max subscription can be used up quickly: 20 agents at
-  once used a 5-hour window in about 15 minutes. Recommend batches of 6-10.
-- Logs of a public repo are public. The template encrypts build logs, apps,
-  screenshots and reports. Never add a step that prints them.
+- **Private repos are supported and are the default here** (closed-source apps such as JOKKO). In a
+  private repo, GitHub Actions minutes are billed against the account's included minutes: Linux
+  minutes count 1x, **macOS minutes count 10x**. Start with Android personas only, in batches of
+  2-4, and add iOS personas only when needed.
+- To avoid billed minutes, set repo variables to self-hosted runners:
+  `gh variable set LINUX_RUNNER --body <label>` (Linux with KVM for the Android emulator) and
+  `gh variable set MACOS_RUNNER --body <label>` (a Mac with Xcode for the iOS Simulator). Without
+  them, `ubuntu-latest` and `macos-15` are used.
+- Public repos get free hosted runners (about 20 jobs at once, 5 on macOS, on the Free plan), but
+  GitHub's terms reserve them for the project of the repository: do not pull a closed-source app
+  into a public repo only to get free Macs. Logs of a public repo are public.
+- A Claude Pro/Max subscription can be used up quickly: 20 agents at once used a 5-hour window in
+  about 15 minutes. Recommend batches of 6-10 at most (2-4 in a private repo).
+- The template encrypts build logs, apps, screenshots and reports in every case. Never add a step
+  that prints them.
 
 ## 2. Create the testers repo
 
-Ask where the testers should live, then:
+Ask where the testers should live (private by default), then:
 
 ```bash
-gh repo create <name> --public --template pierridotite/mobile-agent-testers --clone
+gh repo create <name> --private --template digital221/mobile-agent-testers --clone
 cd <name> && ./setup.sh
 ```
+
+(`--public` only for an open-source app.)
 
 The user runs `setup.sh` in their own terminal, not through you. It creates
 the results key pair, configures the repo and pushes the public key. It asks

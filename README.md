@@ -16,7 +16,7 @@ right to left...), uses your app like a new user (or runs through the feature yo
 point it at) and writes a bug report with screenshots. Flutter, React Native, Expo, native Kotlin and Swift, Kotlin
 Multiplatform, Capacitor and .NET MAUI.
 
-GitHub's runners are free for public repos. You only pay for the model, with your
+GitHub's runners are free for public repos; in a private repo (the default in this fork) minutes are billed (macOS 10x) unless you set the `LINUX_RUNNER` / `MACOS_RUNNER` repo variables to self-hosted runners. You also pay for the model, with your
 Claude subscription or API key: about $0.15 to $0.55 per phone in [these runs](docs/runs/).
 
 <p align="center"><a href="assets/localsend-20.mp4"><img src="assets/localsend-20.gif" alt="Real screen recordings of 20 AI testers using LocalSend at the same time: 10 Android emulators and 10 iOS Simulators in 14 languages, from a small Pixel to a 13-inch iPad. When a tester finishes, its phone shows how many issues it found. Opens the video." width="100%"></a><br>
@@ -55,7 +55,7 @@ Real runs on open-source apps, with nothing planted.
 ## Quick start
 
 ```bash
-gh repo create my-testers --public --template pierridotite/mobile-agent-testers --clone
+gh repo create my-testers --private --template digital221/mobile-agent-testers --clone   # --public for an open-source app
 cd my-testers && ./setup.sh           # key pair + secrets + Claude token (Windows: .\setup.ps1)
 gh workflow run agent-testers.yml     # demo: 2 Android + 2 iOS testers, ~20 min
 bash scripts/collect.sh <run id>      # decrypts reports, groups duplicates: runs/<id>/SUMMARY.md

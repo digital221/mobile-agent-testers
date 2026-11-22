@@ -68,7 +68,7 @@ permissions:
 
 jobs:
   plan:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}   # private repo: a cheaper or self-hosted label (repo variable LINUX_RUNNER)
     outputs:
       android: ${{ steps.m.outputs.android }}
       ios: ${{ steps.m.outputs.ios }}
@@ -88,7 +88,7 @@ jobs:
   build-android:
     needs: plan
     if: needs.plan.outputs.android != '[]'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}   # private repo: a cheaper or self-hosted label (repo variable LINUX_RUNNER)
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -132,7 +132,7 @@ jobs:
   build-ios:
     needs: plan
     if: needs.plan.outputs.ios != '[]'
-    runs-on: macos-15
+    runs-on: ${{ vars.MACOS_RUNNER || 'macos-15' }}   # private repo: a self-hosted Mac label to avoid 10x macOS minutes (repo variable MACOS_RUNNER)
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -178,7 +178,7 @@ jobs:
 
   android:
     needs: [plan, build-android]
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}   # private repo: a cheaper or self-hosted label (repo variable LINUX_RUNNER)
     timeout-minutes: 120
     strategy:
       fail-fast: false
@@ -261,7 +261,7 @@ jobs:
 
   ios:
     needs: [plan, build-ios]
-    runs-on: macos-15
+    runs-on: ${{ vars.MACOS_RUNNER || 'macos-15' }}   # private repo: a self-hosted Mac label to avoid 10x macOS minutes (repo variable MACOS_RUNNER)
     timeout-minutes: 120
     strategy:
       fail-fast: false
