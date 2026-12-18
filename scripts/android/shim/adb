@@ -9,7 +9,9 @@
 # no device or server option (-s, -t, -H…), no file copied between the machine and the phone, no forward.
 if [ -n "${ANDROID_SERIAL:-}" ]; then
   case "${1:-}" in
-    shell|exec-out|logcat|get-state|wait-for-device|devices|version) ;;
+    shell|exec-out|logcat) ;;
+    # adb lets some commands chain another one (wait-for-device push …): state queries only alone.
+    get-state|wait-for-device|devices|version) [ $# -eq 1 ] || { echo "adb $1 $2: refused on this test machine (state queries only alone)" >&2; exit 2; } ;;
     *) echo "adb ${1:-}: refused on this test machine (allowed: shell, exec-out, logcat, get-state, devices)" >&2; exit 2 ;;
   esac
   set -- -s "$ANDROID_SERIAL" "$@"

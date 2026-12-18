@@ -124,12 +124,14 @@ CODE=0
 # JOKKO (18/12/2026): the test account of this app only, in a 0600 file out of the workspace; the secret itself
 # never reaches the agent's environment (scripts/android/type_secret.py types it, the adb shim refuses push/pull).
 if [ -n "${JOKKO_TEST_LOGINS:-}" ]; then
-  # Fixed place known to type_secret.py only: the path is never put in the agent's environment.
-  JOKKO_LOGIN_FILE="${RUNNER_TEMP:-/tmp}/jokko-login.json"; ( umask 077; : > "$JOKKO_LOGIN_FILE" )
+  # A fresh 0700 folder with a random name (mktemp: never a pre-existing path); type_secret.py finds it by
+  # its prefix. Its path is never put in the agent's environment. Full isolation: a dedicated runner user.
+  JOKKO_LOGIN_DIR="$(mktemp -d "${RUNNER_TEMP:-/tmp}/jokko-login.XXXXXXXX")"; chmod 700 "$JOKKO_LOGIN_DIR"
+  JOKKO_LOGIN_FILE="$JOKKO_LOGIN_DIR/login.json"; ( umask 077; set -o noclobber; : > "$JOKKO_LOGIN_FILE" )
   python3 -c 'import json,os,sys; d=json.loads(os.environ["JOKKO_TEST_LOGINS"] or "{}"); e=d.get(os.environ.get("APP_ID","")) if isinstance(d,dict) else None; json.dump(e if isinstance(e,dict) else {}, sys.stdout)' > "$JOKKO_LOGIN_FILE" 2>/dev/null || : > "$JOKKO_LOGIN_FILE"
-  trap 'rm -f "$JOKKO_LOGIN_FILE"' EXIT
+  trap 'rm -rf "$JOKKO_LOGIN_DIR"' EXIT
 fi
-unset JOKKO_TEST_LOGINS JOKKO_LOGIN_FILE
+unset JOKKO_TEST_LOGINS JOKKO_LOGIN_FILE JOKKO_LOGIN_DIR
 # One agent: agent_run <model> <max turns> <prompt>. Claude Code, or Codex CLI with model codex:<model>
 # (scripts/llm_env.sh sets AGENT_CLI): scripts/codex_agent.py gives Codex the same commands and files.
 agent_run() {
