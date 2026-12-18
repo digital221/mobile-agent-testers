@@ -12,8 +12,12 @@ ses étapes modifient le système (sudo xcode-select, /etc/hosts, pfctl, brew) e
 Adaptations faites dans ce dépôt (18/12/2026) :
 - étapes Linux seulement sur Linux (apt, dnsmasq, iptables, KVM) ; émulateur arm64 sur Mac ;
 - outils de l'agent (Claude Code, Pillow) installés dans le dossier temporaire de la tâche, jamais en global ;
-- `ANDROID_SERIAL=emulator-5554` : l'agent ne vise que l'émulateur, jamais un téléphone branché en USB ;
-- comptes de test tapés par `scripts/android/type_secret.py`, jamais écrits dans un fichier ni dans le brief.
+- `ANDROID_SERIAL=emulator-5554` et relais adb verrouillé (`scripts/android/shim/adb`) : l'agent ne vise que
+  l'émulateur ; refusés : -s/-t/-d/-e, -H/-P/-L, connect, push, pull, sync, install, backup, forward, root… ;
+- comptes de test : `run_agent.sh` ne garde que le compte de l'app dans un fichier 0600 hors de l'espace de travail
+  et retire le secret de l'environnement de l'agent ; `scripts/android/type_secret.py` le tape sans l'écrire dans
+  aucun journal. Risque restant : un agent détourné peut taper ce compte dans un champ visible ; d'où la règle :
+  uniquement des comptes `jokko-test-…` du serveur de test, jamais un vrai compte.
 
 ## Sécurité (à lire)
 L'agent lit l'écran de l'app (texte non fiable) et a droit à `adb`. Sur une machine personnelle, il ne doit RIEN

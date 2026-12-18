@@ -4,6 +4,19 @@
 # then runs the real adb unchanged.
 # The agent's tools and brief stay the same: scripts/ecr_trace.py reads the notes later.
 # Noting must never break a command: any failure to write is ignored.
+# Self-hosted Mac (JOKKO, 18/12/2026): with ANDROID_SERIAL set, the agent reaches the emulator only. No other
+# device (-s, -t, -d, -e), no other adb server (-H, -P, -L), no network device, no file copied between the
+# Mac and the phone (push, pull, sync, install, backup): the Mac holds keys the agent must never reach.
+if [ -n "${ANDROID_SERIAL:-}" ]; then
+  for arg in "$@"; do
+    case "$arg" in
+      -s|-t|-d|-e|-H|-P|-L|connect|disconnect|pair|push|pull|sync|install|install-multiple|uninstall|backup|restore|kill-server|start-server|reconnect|root|remount|forward|reverse)
+        echo "adb $arg: refused on this test machine (emulator only, no file copy)" >&2; exit 2 ;;
+    esac
+    [ "$arg" = shell ] && break
+  done
+  set -- -s "$ANDROID_SERIAL" "$@"
+fi
 if [ -n "${ECR_ACTION_LOG:-}" ] && [ -z "${ECR_SHIM_QUIET:-}" ] && [ "${1:-}" = shell ]; then
   case "${2:-}" in input*|monkey*|am|"am "*)
     # An agent often taps several times after one look. The screen tree is then saved

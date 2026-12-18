@@ -121,6 +121,14 @@ export ECR_REAL_ADB
 ALLOWED="Bash(adb:*),Bash(python3 scripts/android/screen.py:*),Bash(python3 scripts/android/type.py:*),Bash(python3 scripts/android/type_secret.py:*),Bash(sleep:*),Bash(ls:*),Bash(mkdir:*),Read(AGENT_BRIEF.md),Read(briefs/**),Read(personas.json),Read(bug_report.md),Read(results/**),Write(./results/**),Edit(./results/**)"
 SETTINGS="Device: ${DEVICE}, font scale x${FONT_SCALE:-1.0}, theme ${THEME:-light}${A11Y}, language $LOCALE."
 CODE=0
+# JOKKO (18/12/2026): the test account of this app only, in a 0600 file out of the workspace; the secret itself
+# never reaches the agent's environment (scripts/android/type_secret.py types it, the adb shim refuses push/pull).
+if [ -n "${JOKKO_TEST_LOGINS:-}" ]; then
+  JOKKO_LOGIN_FILE="$(mktemp "${RUNNER_TEMP:-/tmp}/jokko-login.XXXXXX")"; chmod 600 "$JOKKO_LOGIN_FILE"
+  python3 -c 'import json,os,sys; d=json.loads(os.environ["JOKKO_TEST_LOGINS"] or "{}"); e=d.get(os.environ.get("APP_ID","")) if isinstance(d,dict) else None; json.dump(e if isinstance(e,dict) else {}, sys.stdout)' > "$JOKKO_LOGIN_FILE" 2>/dev/null || : > "$JOKKO_LOGIN_FILE"
+  export JOKKO_LOGIN_FILE; trap 'rm -f "$JOKKO_LOGIN_FILE"' EXIT
+fi
+unset JOKKO_TEST_LOGINS
 # One agent: agent_run <model> <max turns> <prompt>. Claude Code, or Codex CLI with model codex:<model>
 # (scripts/llm_env.sh sets AGENT_CLI): scripts/codex_agent.py gives Codex the same commands and files.
 agent_run() {
