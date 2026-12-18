@@ -54,6 +54,24 @@ class LlmEnv(unittest.TestCase):
         self.assertNotIn("sk-provider", out.stdout + out.stderr)
         self.assertNotIn("pw", out.stdout + out.stderr)
 
+    def test_every_run_uses_the_short_cache_and_only_the_agents_tools(self):
+        script = (f'source "{ROOT / "scripts/llm_env.sh"}" || exit 3; '
+                  'echo "C=$FORCE_PROMPT_CACHING_5M"; echo "T=$AGENT_TOOLS"; bash -c \'echo "child=$FORCE_PROMPT_CACHING_5M"\'')
+        for env in ({"MODEL": "sonnet"}, {"LLM_BASE_URL": "https://openrouter.ai/api", "LLM_API_KEY": "k", "MODEL": "v/m"}):
+            out = subprocess.run(["bash", "-c", script], env={"PATH": os.environ["PATH"], **env}, capture_output=True, text=True)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            v = values(out)
+            self.assertEqual(v["C"], "1")
+            self.assertEqual(v["child"], "1")      # exported: claude reads it
+            self.assertEqual(v["T"], "Bash,Read,Write,Edit")
+
+    def test_every_agent_call_names_its_tools(self):
+        for runner in ("scripts/android/run_agent.sh", "scripts/ios/run_agent.sh", "scripts/web/run_agent.sh"):
+            text = (ROOT / runner).read_text()
+            calls = text.count("claude -p")   # Codex CLI gets its tools from codex_agent.py
+            self.assertGreater(calls, 0, runner)
+            self.assertEqual(text.count('--tools "$AGENT_TOOLS"'), calls, runner)
+
     def test_missing_key_stops_the_agent(self):
         out = source(LLM_BASE_URL="https://api.moonshot.ai/anthropic", MODEL="provider-model")
         self.assertEqual(out.returncode, 3)

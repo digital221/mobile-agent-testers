@@ -42,8 +42,66 @@ With `llm_base_url` set, [scripts/llm_env.sh](../scripts/llm_env.sh) sends every
 
 Then open that persona's screenshots and report. Did it see the screen? Did it get past the onboarding? Are the findings real? Claude Code is built and tested with Claude models, and OpenRouter's own guide warns that other models may not work as well: one may stop early, loop, or fail a tool call. That is a limit of the model, not of your setup.
 
+## Codex CLI instead of Claude Code (Android and web)
+
+With `-f model=codex:<model>` the Android and web testers run on [Codex CLI](https://github.com/openai/codex) and an OpenAI model instead of Claude Code. Plain `-f model=codex` uses Codex's default model. iOS stays on Claude Code for now and stops with an error if you pick Codex.
+
+1. Add your OpenAI API key as the `OPENAI_API_KEY` secret: `gh secret set OPENAI_API_KEY`. The workflow gives it only to the Android and web agent steps, and only when the model starts with `codex`. [scripts/codex_agent.py](../scripts/codex_agent.py) then hands it to the Codex process alone, as `CODEX_API_KEY`.
+2. Run one persona first and leave `llm_base_url` empty:
+
+```bash
+gh workflow run agent-testers.yml -f model=codex:<an OpenAI model with image input> \
+  -f android_personas=anna -f ios_personas=none
+```
+
+The agent gets the same mission and commands as with Claude Code. [scripts/codex_agent.py](../scripts/codex_agent.py) builds Codex's setup from the same allowed-tools list, in a throwaway `CODEX_HOME`, so no user config, AGENTS.md, plugins, MCP servers or web search are loaded:
+
+- **Allowed commands.** `adb` (Android) and the brief's own scripts run outside Codex's sandbox through execpolicy rules. On the web, `gesture.sh`, `screen.py` and `type.py` drive the browser on 127.0.0.1, which the sandbox's network would refuse. A script is allowed by its full path only. `sleep`, `ls` and `mkdir` stay inside the sandbox.
+- **Everything else** runs in Codex's `workspace-write` sandbox, started in `results/`:
+  - it can write only under `results/`, not in `/tmp`;
+  - it has no network;
+  - it gets no environment variable named like a key, a token or a secret.
+- **Approvals.** The approval policy is `never`: nothing is approved beyond these rules, and `--dangerously-bypass-approvals-and-sandbox` is never used.
+
+One difference with Claude Code: Codex's sandbox cannot limit **reads** to the files the brief names. A command can read the repository and system files. The checkout keeps no token (`persist-credentials: false`) and the keys are not in the commands' environment. On the web, a sandboxed command could read the browser's key file, but it has no network to use it with. Codex's newer permission profiles can limit reads, but in Codex 0.174 to 0.179 a profile also keeps the allowed commands inside the sandbox, where `adb` cannot reach the emulator.
+
+`agent_status.py`, `ecr_trace.py` and `map_stats.py` read the result line `codex_agent.py` writes, which has the same shape as Claude Code's. Codex's own events are kept in `results/agent-events.jsonl`. `map=robot+haiku` skips the Haiku step with Codex, and `repair` stays on Claude models.
+
+For a local run with a ChatGPT sign-in instead of a key, set `CODEX_AUTH_FILE=~/.codex/auth.json`. A copy goes to the throwaway `CODEX_HOME` and is deleted at the end.
+
 ## 3. Spend less with any model
+
+### Where the money goes
+
+Measured on the 20 LocalSend explorations of the ECR paper (Claude Sonnet, 17 to 46 turns, $0.16 to $0.36 each, $4.24 in all), from the token counts Claude Code reports:
+
+| Part of the bill | Share | Why |
+|---|---|---|
+| Writing the prompt cache | 49% | Each turn adds a screenshot and an element list, written once to the cache |
+| Reading the prompt cache | 28% | Each turn reads again Claude Code's instructions, the tool list and the history so far, about 24,000 tokens |
+| The agent's answers | 23% | About 200 tokens per turn |
+
+Two changes cut that bill with no change to what the agent sees or does. [scripts/llm_env.sh](../scripts/llm_env.sh) applies both to every run:
+
+- **The 5-minute cache.** These runs wrote the 1-hour cache, which costs twice the input price to write, against 1.25 times for the 5-minute one. An agent's turns come seconds apart, so the short one is enough: `FORCE_PROMPT_CACHING_5M=1`. On the runs above, that is about 18% less.
+- **Only the tools the agents use.** Each request carried the description of every built-in tool of Claude Code, though the agents may only use `Bash`, `Read`, `Write` and `Edit`. The agents now get these four only (`--tools`), so every turn reads fewer tokens.
+
+Measured on 2 December 2026, same LocalSend APK and the same 10 Android personas (runs [46881439882](https://github.com/pierridotite/mobile-agent-testers/actions/runs/46881439882) and [46881426425](https://github.com/pierridotite/mobile-agent-testers/actions/runs/46881426425), costs as the public log rounds them):
+
+| | Turns per agent | Cost per agent | Cost per turn |
+|---|---|---|---|
+| Sonnet, before (the 20 runs above) | 25 | $0.21 | $0.0085 |
+| Sonnet, with both changes | 24 | $0.14 | $0.0059 (31% less) |
+| Haiku, with both changes | 41 | $0.03 | $0.0007 |
+
+Haiku takes more turns and more screenshots for the same mission, and still costs about 5 times less than Sonnet. Whether its reports are as good has not been checked yet. The whole measurement is in [runs/cost-2026-12.md](runs/cost-2026-12.md).
+
+With the short system prompt as well, every turn now starts with about 2,900 tokens, against about 12,300 with Claude Code's defaults. Most of what a turn reads is the run's own history: [runs/request-size-2026-12.md](runs/request-size-2026-12.md) measures it with `scripts/request_size.py`, offline and free.
+
+### Haiku first, a larger model only where it is needed
+
+With `map=robot+haiku` (Android, [docs/dashboard.md](dashboard.md)), the robot maps what it can with no model, Claude Haiku tries the forms the robot could not pass, and your `model` (Sonnet by default) is called only when Haiku opened no screen the robot had not found. `map-stats.json` keeps the cost of each try apart. How often Haiku gets through a form on its own has not been measured yet.
 
 - Fewer phones: pick the devices that matter to you (`-f android_personas=anna,malik`).
 - Shorter sessions: your brief can lower the budget of about 30 actions.
-- The summary groups duplicates with your local `claude` CLI: `SUMMARY_MODEL=haiku bash scripts/collect.sh <run id>` makes that cheaper too, and `SUMMARY_GROUPING=0` skips it.
+- The summary calls no model by default. With `SUMMARY_GROUPING=1` it groups duplicates with your local `claude` CLI, and `SUMMARY_MODEL=haiku` makes that call cheaper.

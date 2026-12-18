@@ -77,9 +77,12 @@ class Summary(unittest.TestCase):
         reply = mock.Mock(stdout=json.dumps({"result": "Here:\n" + json.dumps(answer)}))
         with mock.patch.dict(os.environ, {"SUMMARY_GROUPING": "1"}), \
                 mock.patch.object(summarize.shutil, "which", return_value="/usr/bin/claude"), \
-                mock.patch.object(summarize.subprocess, "run", return_value=reply), \
+                mock.patch.object(summarize.subprocess, "run", return_value=reply) as run, \
                 contextlib.redirect_stderr(io.StringIO()):
             groups = summarize.group_with_claude(self.findings)
+        cmd = run.call_args.args[0]
+        self.assertEqual(cmd[cmd.index("--tools") + 1], "")
+        self.assertEqual(cmd[cmd.index("--allowedTools") + 1], "")
         # unknown id dropped, an id used twice kept once, unknown class emptied
         self.assertEqual(groups[0], {"title": "Send button cut", "class": "layout and text size", "ids": [1, 4]})
         self.assertEqual(groups[1], {"title": "Icon buttons with no name", "class": "", "ids": [2, 3]})
@@ -97,7 +100,80 @@ class Summary(unittest.TestCase):
                              env=dict(os.environ, SUMMARY_GROUPING="0"), capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertTrue(out.stdout.startswith("# Agent test summary\n"))
-        self.assertIn("install the claude CLI", out.stdout)
+        self.assertIn("SUMMARY_GROUPING=1", out.stdout)
+
+    def test_credit_line_and_how_to_remove_it(self):
+        line = f"Tested with [mobile-agent-testers]({summarize.REPO})."
+        groups = summarize.group_by_title(self.findings)
+        with mock.patch.dict(os.environ, {"SUMMARY_CREDIT": "1"}):
+            self.assertTrue(summarize.render(self.findings, [6, 8, 7], groups, False).endswith("\n\n" + line + "\n"))
+        with mock.patch.dict(os.environ, {"SUMMARY_CREDIT": "0"}):
+            out = summarize.render(self.findings, [6, 8, 7], groups, False)
+            self.assertNotIn("mobile-agent-testers", out)
+            self.assertTrue(out.endswith("|\n"))
+
+    def test_mixed_case_severity_is_normalized_for_summary_and_notify(self):
+        import notify  # local import to avoid circular import with test_notify
+        with tempfile.TemporaryDirectory() as d:
+            write_run(d, {
+                "anna": {"score": 5, "issues": [
+                    {"title": "Crash on Save | Cancel", "severity": " BLOCKER ", "screen": "Editor"},
+                    {"title": "Tiny button", "severity": "Major", "screen": "Settings"},
+                    {"title": "Typo in footer", "severity": "cosmetic", "screen": "Home"}]},
+                "malik": {"score": 7, "issues": [
+                    {"title": "Crash on Save | Cancel", "severity": "minor", "screen": "Editor"}]},
+            })
+            findings, scores = summarize.load(d)
+            md = summarize.render(findings, scores, summarize.group_by_title(findings), False)
+            msg = notify.message(findings, scores)
+        table = [line for line in md.splitlines() if line.startswith("| ") and "Severity" not in line]
+        self.assertEqual(table, [
+            "| blocker | Crash on Save \\| Cancel | 2 (anna, malik) | Editor |",
+            "| major | Tiny button | 1 (anna) | Settings |",
+            "| cosmetic | Typo in footer | 1 (anna) | Home |",
+        ])
+        msg_lines = [line for line in msg.splitlines() if line.startswith("- ")]
+        self.assertEqual(msg_lines, [
+            "- [blocker] Crash on Save | Cancel (2: anna, malik)",
+            "- [major] Tiny button (1: anna)",
+            "- [cosmetic] Typo in footer (1: anna)",
+        ])
+
+    def test_non_list_improvements_do_not_crash(self):
+        with tempfile.TemporaryDirectory() as d:
+            write_run(d, {"anna": {"improvements": 5, "goal_reached": "yes"},
+                          "malik": {"improvements": {"a": 1}, "score": 7}})
+            rows = summarize.load_walkthrough(d)
+        self.assertEqual([(r["persona"], r["goal"], r["ideas"]) for r in rows], [("anna", "yes", [])])
+
+    def test_non_string_fields_in_findings_do_not_crash(self):
+        with tempfile.TemporaryDirectory() as d:
+            write_run(d, {
+                "anna": {"score": 6, "issues": [
+                    {"title": "Clipped button", "severity": "minor", "screen": ["02", "03"]},
+                    {"title": "Blank page", "severity": "major", "screen": 2},
+                    {"title": "Missing label", "severity": "cosmetic", "screen": None},
+                    {"title": 404, "severity": None, "screen": ["04", None, "", 5]},
+                    {"title": ["Broken", "header"], "severity": "   ", "screen": []},
+                    {"title": None, "severity": False, "screen": 0}]},
+                "malik": {"score": 8, "issues": 123},
+            })
+            findings, scores = summarize.load(d)
+            md = summarize.render(findings, scores, summarize.group_by_title(findings), False)
+        self.assertEqual([(f["title"], f["severity"], f["screen"]) for f in findings], [
+            ("Clipped button", "minor", "02, 03"),
+            ("Blank page", "major", "2"),
+            ("Missing label", "cosmetic", ""),
+            ("404", "?", "04, 5"),
+            ("Broken, header", "?", ""),
+            ("?", "?", "0"),
+        ])
+        self.assertIn("| minor | Clipped button | 1 (anna) | 02, 03 |", md)
+        self.assertIn("| major | Blank page | 1 (anna) | 2 |", md)
+        self.assertIn("| cosmetic | Missing label | 1 (anna) |  |", md)
+        self.assertIn("| ? | 404 | 1 (anna) | 04, 5 |", md)
+        self.assertIn("| ? | Broken, header | 1 (anna) |  |", md)
+        self.assertIn("| ? | ? | 1 (anna) | 0 |", md)
 
 
 class Reproduction(unittest.TestCase):
