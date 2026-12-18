@@ -5,12 +5,19 @@ avec captures. Décision de Daouda du 18/12/2026 : à faire tourner pour toutes 
 chaque développement mobile (voir FLEET/CLAUDE.md).
 
 ## Où ça tourne
-Sur le Mac de Daouda, comme « runner » GitHub autohébergé (gratuit : le VPS n'a pas KVM, la facturation GitHub
-bloque les machines de GitHub). Android seulement pour l'instant (émulateurs arm64, API 33 et 36). iOS plus tard :
-ses étapes modifient le système (sudo xcode-select, /etc/hosts, pfctl, brew) et doivent d'abord être isolées.
+Runner principal (18/12/2026) : la machine Ubuntu **ai-lab** du réseau local (192.168.1.165 ; x86_64, 12 cœurs,
+15 Go, KVM), utilisateur dédié **jokkorunner** (groupes : jokkorunner, kvm ; ni sudo ni docker), libellé
+`jokko-ubuntu`, service systemd utilisateur (linger actif). Outils dans son dossier : Java 17 (~/opt/jdk17), SDK
+Android (~/android-sdk), runner (~/actions-runner, variables dans ~/actions-runner/.env), APK testés dans
+~/jokko-apk. Accès : `ssh jokko-runner` (clé ~/.ssh/jokko_testers_ed25519 du Mac). Émulateurs x86_64 (KVM).
+Le Mac reste possible en secours (compte macOS séparé, émulateurs arm64). iOS plus tard.
+
+Sans sudo sur le runner : pas de blocage d'hôtes (lancer avec `-f block_hosts=`, ce que fait jokko/lancer.sh) ni
+de rejeu `replay_traces` ; le workflow s'arrête avec une erreur claire plutôt que d'ignorer une protection.
 
 Adaptations faites dans ce dépôt (18/12/2026) :
-- étapes Linux seulement sur Linux (apt, dnsmasq, iptables, KVM) ; émulateur arm64 sur Mac ;
+- étapes sudo (apt, dnsmasq, iptables, KVM, groupe sans internet) seulement sur les machines de GitHub ; contrôle
+  « Self-hosted runner checks » sur les runners autohébergés ; émulateur arm64 sur Mac, x86_64 sur ai-lab ;
 - outils de l'agent (Claude Code, Pillow) installés dans le dossier temporaire de la tâche, jamais en global ;
 - `ANDROID_SERIAL=emulator-5554` et relais adb verrouillé (`scripts/android/shim/adb`) : l'agent ne vise que
   l'émulateur ; refusés : -s/-t/-d/-e, -H/-P/-L, connect, push, pull, sync, install, backup, forward, root… ;
@@ -31,11 +38,11 @@ quand c'est possible. Le secret JOKKO_TEST_LOGINS ne contient que des comptes `j
    du dépôt digital221/jokko-testers), avec le libellé `jokko-mac`, puis `./svc.sh install && ./svc.sh start`.
    Le kit Android du compte : `ANDROID_HOME=/Users/Shared/android-sdk` (copie du SDK, ou Android Studio du compte).
 3. Dans le clone du dépôt (compte de Daouda) : `./setup.sh` (paire de clés des résultats + connexion Claude).
-4. Machines : `gh variable set LINUX_RUNNER --body jokko-mac` (les tâches Android tournent sur le Mac).
+4. Machines : `gh variable set LINUX_RUNNER --body jokko-ubuntu` (les tâches Android tournent sur ai-lab).
 5. Comptes de test (JSON par identifiant d'app), tapé dans le terminal, jamais dans le chat :
    `gh secret set JOKKO_TEST_LOGINS` puis coller
    `{"sn.digitalfactory.jokkofreight": {"email": "...", "password": "..."}, "sn.digitalfactory.jokkofreight.client": {...}, "sn.digitalfactory.jokkofreight.transporteur": {...}}`
-6. APK : après chaque lot Android, `release-aab/publier-testeurs.sh android-lot-AAAAMMJJ`.
+6. APK : après chaque lot Android, `release-aab/publier-testeurs.sh android-lot-AAAAMMJJ` (copie aussi sur ai-lab).
 
 ## Lancer, lire
 - `jokko/lancer.sh chauffeur|chargeur|transporteur [personas]` (2 personas par défaut ; lots de 2 à 4).

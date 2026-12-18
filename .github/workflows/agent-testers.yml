@@ -282,9 +282,9 @@ jobs:
         run: openssl enc -d -aes-256-cbc -pbkdf2 -in app.apk.enc -out app.apk -pass env:ARTIFACT_PASSPHRASE
       - name: Agent tools
         run: |
-          if [ "$RUNNER_OS" = Linux ]; then pip install -q pillow && npm install -g --silent @anthropic-ai/claude-code
+          if [ "$RUNNER_OS" = Linux ] && [ "$RUNNER_ENVIRONMENT" = github-hosted ]; then pip install -q pillow && npm install -g --silent @anthropic-ai/claude-code
           else
-            # Self-hosted Mac (JOKKO, 18/12/2026): tools in the job's temp folder only, nothing global changed.
+            # Self-hosted runner, Mac or Linux without sudo (JOKKO, 18/12/2026): tools in the job's temp folder only.
             python3 -m venv "$RUNNER_TEMP/py" && "$RUNNER_TEMP/py/bin/pip" install -q pillow
             npm install --silent --prefix "$RUNNER_TEMP/npm" @anthropic-ai/claude-code
             echo "$RUNNER_TEMP/py/bin" >> "$GITHUB_PATH"; echo "$RUNNER_TEMP/npm/node_modules/.bin" >> "$GITHUB_PATH"
@@ -295,8 +295,19 @@ jobs:
 
       # The emulator resolves DNS through the host (-dns-server 127.0.0.1):
       # dnsmasq answers 0.0.0.0 for blocked hosts, iptables drops their real IPs.
+      - name: Self-hosted runner checks (no sudo)
+        if: runner.environment == 'self-hosted'
+        env: { HOSTS: "${{ inputs.block_hosts }}", TRACES: "${{ inputs.replay_traces }}" }
+        run: |
+          # JOKKO (18/12/2026): a self-hosted runner has no sudo, so it cannot block hosts nor close a group to the
+          # internet. Never skip a protection silently: stop when one is asked.
+          [ -z "${HOSTS// /}" ] || { echo "::error::block_hosts needs sudo (dnsmasq, iptables): run with -f block_hosts= on a self-hosted runner"; exit 1; }
+          [ -z "${TRACES// /}" ] || { echo "::error::replay_traces needs a group closed to the internet (sudo): use a GitHub-hosted runner"; exit 1; }
+          if [ "$RUNNER_OS" = Linux ]; then test -w /dev/kvm || { echo "::error::/dev/kvm is not writable by $(id -un): add the runner user to the kvm group"; exit 1; }; fi
+          test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" || { echo "::error::ANDROID_HOME/cmdline-tools/latest missing on the runner"; exit 1; }
+
       - name: Block analytics and ad hosts
-        if: runner.os == 'Linux'   # needs apt, dnsmasq and iptables (a self-hosted Mac never gets sudo)
+        if: runner.os == 'Linux' && runner.environment == 'github-hosted'   # needs apt, dnsmasq and iptables
         env: { HOSTS: "${{ inputs.block_hosts }}" }
         run: |
           sudo apt-get install -y -qq dnsmasq dnsutils >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq dnsmasq dnsutils >/dev/null; }
@@ -313,7 +324,7 @@ jobs:
           else echo "profile=pixel_6" >> "$GITHUB_OUTPUT"; echo "Profile $WANTED missing, pixel_6 used" >> "$GITHUB_STEP_SUMMARY"; fi
 
       - name: Enable KVM
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && runner.environment == 'github-hosted'
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
@@ -349,7 +360,7 @@ jobs:
       # The last replay of each trace runs in this group: its processes reach the phone
       # through the loopback, and nothing else (scripts/replay_set.py checks it first).
       - name: A group with no internet (replay_traces)
-        if: inputs.replay_traces != ''
+        if: inputs.replay_traces != '' && runner.environment == 'github-hosted'
         run: |
           sudo groupadd -f noinet && sudo usermod -aG noinet "$USER"
           sudo iptables -I OUTPUT -m owner --gid-owner noinet ! -o lo -j REJECT
@@ -399,7 +410,7 @@ jobs:
           profile: ${{ steps.profile.outputs.profile }}
           ram-size: 4096M
           disable-animations: true
-          emulator-options: ${{ runner.os == 'Linux' && '-no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -dns-server 127.0.0.1' || '-no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim' }}
+          emulator-options: ${{ runner.os == 'Linux' && runner.environment == 'github-hosted' && '-no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -dns-server 127.0.0.1' || '-no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim' }}
           script: bash scripts/android/run_agent.sh
 
       # Counts, durations, hashes and step ids only: no text of the app, no typed text

@@ -1,7 +1,9 @@
 #!/bin/bash
-# Lance les testeurs IA sur une app JOKKO, sur le Mac (runner autohébergé, compte macOS séparé).
+# Lance les testeurs IA sur une app JOKKO, sur un runner autohébergé (Ubuntu ai-lab, utilisateur jokkorunner ;
+# ou le Mac, compte séparé).
 # Usage : jokko/lancer.sh chauffeur|chargeur|transporteur [personas séparées par des virgules]
-# L'APK testé est celui du dernier lot signé, recopié dans /Users/Shared/jokko-apk par
+# L'APK testé est celui du dernier lot signé, recopié dans JOKKO_APK_DIR du runner (~jokkorunner/jokko-apk
+# sur ai-lab, /Users/Shared/jokko-apk sur le Mac) par
 # release-aab/publier-testeurs.sh (le même que sur le Pixel et la tablette).
 set -euo pipefail
 case "${1:-}" in
@@ -13,6 +15,6 @@ esac
 gh workflow run agent-testers.yml \
   -f android_personas="$P" -f ios_personas=none \
   -f app_id="$ID" \
-  -f android_build="cp /Users/Shared/jokko-apk/$1.apk ./jokko-$1.apk" -f apk_path="jokko-$1.apk" \
+  -f android_build='cp "${JOKKO_APK_DIR:-/Users/Shared/jokko-apk}/'"$1"'.apk" ./jokko-'"$1"'.apk' -f apk_path="jokko-$1.apk" \
   -f brief=briefs/jokko.md -f block_hosts=""
 echo "Lancé : $1 ($P). Suivi : gh run list --workflow agent-testers.yml ; résultats : bash scripts/collect.sh <id du run>"
