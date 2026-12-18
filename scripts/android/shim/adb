@@ -4,17 +4,14 @@
 # then runs the real adb unchanged.
 # The agent's tools and brief stay the same: scripts/ecr_trace.py reads the notes later.
 # Noting must never break a command: any failure to write is ignored.
-# Self-hosted Mac (JOKKO, 18/12/2026): with ANDROID_SERIAL set, the agent reaches the emulator only. No other
-# device (-s, -t, -d, -e), no other adb server (-H, -P, -L), no network device, no file copied between the
-# Mac and the phone (push, pull, sync, install, backup): the Mac holds keys the agent must never reach.
+# Self-hosted runner (JOKKO, 18/12/2026): with ANDROID_SERIAL set, an ALLOW-list. The first argument must be one
+# of the subcommands the agent's tools use (shell, exec-out) or a read-only state query; anything else is refused:
+# no device or server option (-s, -t, -H…), no file copied between the machine and the phone, no forward.
 if [ -n "${ANDROID_SERIAL:-}" ]; then
-  for arg in "$@"; do
-    case "$arg" in
-      -s|-t|-d|-e|-H|-P|-L|connect|disconnect|pair|push|pull|sync|install|install-multiple|uninstall|backup|restore|kill-server|start-server|reconnect|root|remount|forward|reverse)
-        echo "adb $arg: refused on this test machine (emulator only, no file copy)" >&2; exit 2 ;;
-    esac
-    [ "$arg" = shell ] && break
-  done
+  case "${1:-}" in
+    shell|exec-out|logcat|get-state|wait-for-device|devices|version) ;;
+    *) echo "adb ${1:-}: refused on this test machine (allowed: shell, exec-out, logcat, get-state, devices)" >&2; exit 2 ;;
+  esac
   set -- -s "$ANDROID_SERIAL" "$@"
 fi
 if [ -n "${ECR_ACTION_LOG:-}" ] && [ -z "${ECR_SHIM_QUIET:-}" ] && [ "${1:-}" = shell ]; then

@@ -1,6 +1,7 @@
 """Types a test-account field into the focused field without printing it (JOKKO, 18/12/2026).
 run_agent.sh keeps the entry of this app from the secret JOKKO_TEST_LOGINS (JSON keyed by app id) in a 0600
-file out of the workspace (JOKKO_LOGIN_FILE) and removes the secret from the agent's environment.
+file out of the workspace ($RUNNER_TEMP/jokko-login.json, a path never given to the agent) and removes the secret
+from the agent's environment.
 Usage: python3 scripts/android/type_secret.py email|password
 Only test accounts of the test server belong there: a tester agent works for the app it opens."""
 import json, os, sys
@@ -30,7 +31,7 @@ if __name__ == "__main__":
     field = sys.argv[1] if len(sys.argv) > 1 else ""
     if field not in ("email", "password"):
         sys.exit("usage: type_secret.py email|password")
-    value = field_value(read_login_file(os.environ.get("JOKKO_LOGIN_FILE")), field)
+    value = field_value(read_login_file(os.path.join(os.environ.get("RUNNER_TEMP") or "/tmp", "jokko-login.json")), field)
     if value is None:
         sys.exit("no test account for this app: report it as a finding and continue without signing in")
     # type_text reads the action log path from os.environ itself: remove it here, so the value is never noted.
