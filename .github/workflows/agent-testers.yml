@@ -280,12 +280,23 @@ jobs:
       - name: Decrypt APK
         env: { ARTIFACT_PASSPHRASE: "${{ secrets.ARTIFACT_PASSPHRASE }}" }
         run: openssl enc -d -aes-256-cbc -pbkdf2 -in app.apk.enc -out app.apk -pass env:ARTIFACT_PASSPHRASE
+      # JOKKO (19/12/2026): a self-hosted runner (ai-lab, user jokkorunner) has no Node; the agent tools need npm.
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
       - name: Agent tools
         run: |
           if [ "$RUNNER_OS" = Linux ] && [ "$RUNNER_ENVIRONMENT" = github-hosted ]; then pip install -q pillow && npm install -g --silent @anthropic-ai/claude-code
           else
             # Self-hosted runner, Mac or Linux without sudo (JOKKO, 18/12/2026): tools in the job's temp folder only.
-            python3 -m venv "$RUNNER_TEMP/py" && "$RUNNER_TEMP/py/bin/pip" install -q pillow
+            if [ "$RUNNER_OS" = Linux ]; then
+              # ai-lab has no python3-venv and no sudo: uv (pinned, SHA-256 checked) builds the venv on its own.
+              curl -fsSL -o "$RUNNER_TEMP/uv.tgz" https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-unknown-linux-gnu.tar.gz
+              echo "5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9  $RUNNER_TEMP/uv.tgz" | sha256sum -c -
+              tar xzf "$RUNNER_TEMP/uv.tgz" -C "$RUNNER_TEMP" && UV="$RUNNER_TEMP/uv-x86_64-unknown-linux-gnu/uv"
+              "$UV" venv -q "$RUNNER_TEMP/py" && "$UV" pip install -q --python "$RUNNER_TEMP/py/bin/python" pillow
+            else
+              python3 -m venv "$RUNNER_TEMP/py" && "$RUNNER_TEMP/py/bin/pip" install -q pillow
+            fi
             npm install --silent --prefix "$RUNNER_TEMP/npm" @anthropic-ai/claude-code
             echo "$RUNNER_TEMP/py/bin" >> "$GITHUB_PATH"; echo "$RUNNER_TEMP/npm/node_modules/.bin" >> "$GITHUB_PATH"
           fi
