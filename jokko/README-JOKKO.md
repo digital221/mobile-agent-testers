@@ -33,6 +33,13 @@ pouvoir atteindre d'important : le runner tourne sous un **compte macOS séparé
 quand c'est possible. Le secret JOKKO_TEST_LOGINS ne contient que des comptes `jokko-test-…` du serveur de test.
 
 ## Mise en service (à faire par Daouda, dans son terminal ; je ne lis aucune clé)
+**Décision du 19/12/2026 : tout se fait sur ai-lab, pas sur le Mac (réservé au développement).** Sur ai-lab, compte
+`falldaouda` : `gh` 2.108.0, Node 22.24.0 et Claude Code installés dans `~/.local/bin` (empreintes vérifiées). Daouda
+lance `bash ~/jokko-testers-init.sh` : connexion GitHub, copie du dépôt dans `~/jokko-testers`, jeton Claude, `./setup.sh`
+(la clé privée des résultats reste sur ai-lab, dans `~/.mobile-agent-testers/`), secret JOKKO_TEST_LOGINS. Les
+résultats se déchiffrent aussi sur ai-lab : `cd ~/jokko-testers && bash scripts/collect.sh <id>`. Les étapes 1 à 6
+ci-dessous (version Mac) ne servent plus.
+
 1. Créer le compte macOS standard « testeurs » (Réglages Système > Utilisateurs), s'y connecter une fois.
 2. Sous ce compte : installer le runner GitHub (Settings > Actions > Runners > New self-hosted runner > macOS ARM64
    du dépôt digital221/jokko-testers), avec le libellé `jokko-mac`, puis `./svc.sh install && ./svc.sh start`.
