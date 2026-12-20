@@ -12,9 +12,11 @@ case "${1:-}" in
   transporteur) ID=sn.digitalfactory.jokkofreight.transporteur; P=${2:-jk-ibrahima,jk-aminata-200} ;;
   *) echo "usage : $0 chauffeur|chargeur|transporteur [personas]"; exit 1 ;;
 esac
-gh workflow run agent-testers.yml \
+# Dépôt explicite (20/12) : sans -R, gh visait le modèle amont pierridotite (403, rien lancé).
+REPO=${JOKKO_TESTERS_REPO:-digital221/jokko-testers}
+gh workflow run agent-testers.yml -R "$REPO" \
   -f android_personas="$P" -f ios_personas=none \
   -f app_id="$ID" \
   -f android_build='cp "${JOKKO_APK_DIR:-/Users/Shared/jokko-apk}/'"$1"'.apk" ./jokko-'"$1"'.apk' -f apk_path="jokko-$1.apk" \
   -f brief=briefs/jokko.md -f block_hosts=""
-echo "Lancé : $1 ($P). Suivi : gh run list --workflow agent-testers.yml ; résultats : bash scripts/collect.sh <id du run>"
+echo "Lancé : $1 ($P). Suivi : gh run list -R $REPO --workflow agent-testers.yml ; résultats : bash scripts/collect.sh <id du run>"
