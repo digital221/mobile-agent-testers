@@ -179,7 +179,16 @@ jobs:
         env: { ARTIFACT_PASSPHRASE: "${{ secrets.ARTIFACT_PASSPHRASE }}" }
         run: mkdir -p out && openssl enc -aes-256-cbc -pbkdf2 -salt -in app.apk -out out/app.apk.enc -pass env:ARTIFACT_PASSPHRASE
       - uses: actions/upload-artifact@v4
+        if: vars.LOCAL_STORE == ''
         with: { name: app-android, path: out/, retention-days: 3 }
+      - name: Keep on the runner (LOCAL_STORE, no GitHub storage)
+        if: vars.LOCAL_STORE != ''
+        env: { LOCAL_STORE: "${{ vars.LOCAL_STORE }}", RUN_ID: "${{ github.run_id }}" }
+        run: |
+          case "$LOCAL_STORE" in /*) ;; *) echo "::error::LOCAL_STORE must be an absolute path"; exit 1 ;; esac
+          D="$LOCAL_STORE/$RUN_ID/app-android"; mkdir -p "$D" && cp -R out/. "$D/"
+          # Runs older than 14 days are removed (same retention as the GitHub artifacts).
+          find "$LOCAL_STORE" -mindepth 1 -maxdepth 1 -type d -regex '.*/[0-9]+' -mtime +14 -exec rm -rf {} + || true
       - name: Restore the workflow's own scripts
         if: always()
         run: git checkout -- scripts results_public.pem
@@ -187,8 +196,14 @@ jobs:
         if: always()
         run: bash scripts/encrypt_results.sh build-log-android
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && vars.LOCAL_STORE == ''
         with: { name: build-log-android, path: results.enc/, retention-days: 7 }
+      - name: Keep on the runner (LOCAL_STORE, no GitHub storage)
+        if: always() && vars.LOCAL_STORE != ''
+        env: { LOCAL_STORE: "${{ vars.LOCAL_STORE }}", RUN_ID: "${{ github.run_id }}" }
+        run: |
+          case "$LOCAL_STORE" in /*) ;; *) echo "::error::LOCAL_STORE must be an absolute path"; exit 1 ;; esac
+          D="$LOCAL_STORE/$RUN_ID/build-log-android"; mkdir -p "$D" && cp -R results.enc/. "$D/"
 
   build-ios:
     needs: plan
@@ -256,7 +271,12 @@ jobs:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }   # no token in .git/config: the agent reads text the app wrote
       - uses: actions/download-artifact@v4
+        if: vars.LOCAL_STORE == ''
         with: { name: app-android }
+      - name: Take the APK kept on the runner (LOCAL_STORE)
+        if: vars.LOCAL_STORE != ''
+        env: { LOCAL_STORE: "${{ vars.LOCAL_STORE }}", RUN_ID: "${{ github.run_id }}" }
+        run: cp "$LOCAL_STORE/$RUN_ID/app-android/app.apk.enc" .
       - name: Decrypt APK
         env: { ARTIFACT_PASSPHRASE: "${{ secrets.ARTIFACT_PASSPHRASE }}" }
         run: openssl enc -d -aes-256-cbc -pbkdf2 -in app.apk.enc -out app.apk -pass env:ARTIFACT_PASSPHRASE
@@ -384,7 +404,7 @@ jobs:
 
       # Counts, durations, hashes and step ids only: no text of the app, no typed text
       - name: Replays, public (replay_traces)
-        if: always() && inputs.replay_traces != ''
+        if: always() && inputs.replay_traces != '' && vars.LOCAL_STORE == ''
         uses: actions/upload-artifact@v4
         with: { name: "replays-${{ matrix.persona }}", path: "results/${{ matrix.persona }}/replays.json", if-no-files-found: ignore, retention-days: 90 }
       # The agent can Write (and the app's build code can write) to the workspace, and this step
@@ -396,8 +416,15 @@ jobs:
         if: always()
         run: bash scripts/encrypt_results.sh "${{ matrix.persona }}"
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && vars.LOCAL_STORE == ''
         with: { name: "results-${{ matrix.persona }}", path: results.enc/, retention-days: 14 }
+      - name: Keep on the runner (LOCAL_STORE, no GitHub storage)
+        if: always() && vars.LOCAL_STORE != ''
+        env: { LOCAL_STORE: "${{ vars.LOCAL_STORE }}", RUN_ID: "${{ github.run_id }}", PERSONA: "${{ matrix.persona }}" }
+        run: |
+          case "$LOCAL_STORE" in /*) ;; *) echo "::error::LOCAL_STORE must be an absolute path"; exit 1 ;; esac
+          case "$PERSONA" in *[!A-Za-z0-9_-]*|'') echo "::error::unexpected persona name"; exit 1 ;; esac
+          D="$LOCAL_STORE/$RUN_ID/results-$PERSONA"; mkdir -p "$D" && cp -R results.enc/. "$D/"
 
   ios:
     needs: [plan, build-ios]

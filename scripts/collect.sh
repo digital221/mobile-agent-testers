@@ -10,9 +10,16 @@ PRIV=${2:-$HOME/.mobile-agent-testers/${REPO//\//_}.pem}; OUT=${3:-runs/$1}
 # a clean start: what an earlier try left there makes gh refuse to extract ("file exists")
 rm -rf "$OUT/enc"; mkdir -p "$OUT/enc"
 # only the testers' results, one folder each (not the app, which is large, nor the build log)
+if [ -n "${LOCAL_STORE_HOST:-}" ]; then
+  # Results kept on a self-hosted runner (repo variable LOCAL_STORE, no GitHub storage): copied over SSH, still encrypted.
+  STORE=${LOCAL_STORE:-$(gh variable get LOCAL_STORE)}
+  case "$RUN" in *[!0-9]*) echo "run id must be numeric"; exit 1 ;; esac
+  scp -q -r "$LOCAL_STORE_HOST:$STORE/$RUN/results-*" "$OUT/enc/" || { echo "No results on $LOCAL_STORE_HOST for run $RUN"; exit 1; }
+else
 for art in $(gh api "repos/$REPO/actions/runs/$RUN/artifacts" --paginate -q '.artifacts[] | select(.expired | not) | .name | select(startswith("results-"))'); do
   gh run download "$RUN" -n "$art" -D "$OUT/enc/$art"
 done
+fi
 for key in "$OUT"/enc/*/*.key.bin; do
   [ -f "$key" ] || { echo "No results to decrypt in run $RUN (expired after 14 days, or the run is still going)"; exit 1; }
   name=$(basename "$key" .key.bin); dir=$(dirname "$key")
