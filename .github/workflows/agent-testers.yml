@@ -63,7 +63,7 @@ on:
         description: "Optional: any Anthropic-compatible API instead of Claude (OpenRouter, DeepSeek, Kimi, GLM...), key in the LLM_API_KEY secret. Quality depends on how well the model reads screenshots and reasons: docs/cheaper-models.md"
         default: ""
       block_hosts:
-        description: Hosts the app must not reach during tests (analytics, ads), space-separated
+        description: Hosts the app must not reach during tests (analytics, ads), space-separated ; « none » to block nothing
         default: "app.posthog.com eu.i.posthog.com us.i.posthog.com graph.facebook.com api.mixpanel.com api2.amplitude.com"
       record_video:
         description: Record each phone's screen (encrypted with the results)
@@ -312,13 +312,14 @@ jobs:
         run: |
           # JOKKO (18/12/2026): a self-hosted runner has no sudo, so it cannot block hosts nor close a group to the
           # internet. Never skip a protection silently: stop when one is asked.
-          [ -z "${HOSTS// /}" ] || { echo "::error::block_hosts needs sudo (dnsmasq, iptables): run with -f block_hosts= on a self-hosted runner"; exit 1; }
+          # « none » (21/12/2026): GitHub drops an empty or blank input and puts the default list back.
+          [ -z "${HOSTS// /}" ] || [ "${HOSTS// /}" = none ] || { echo "::error::block_hosts needs sudo (dnsmasq, iptables): run with -f block_hosts=none on a self-hosted runner"; exit 1; }
           [ -z "${TRACES// /}" ] || { echo "::error::replay_traces needs a group closed to the internet (sudo): use a GitHub-hosted runner"; exit 1; }
           if [ "$RUNNER_OS" = Linux ]; then test -w /dev/kvm || { echo "::error::/dev/kvm is not writable by $(id -un): add the runner user to the kvm group"; exit 1; }; fi
           test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" || { echo "::error::ANDROID_HOME/cmdline-tools/latest missing on the runner"; exit 1; }
 
       - name: Block analytics and ad hosts
-        if: runner.os == 'Linux' && runner.environment == 'github-hosted'   # needs apt, dnsmasq and iptables
+        if: runner.os == 'Linux' && runner.environment == 'github-hosted' && inputs.block_hosts != 'none'   # needs apt, dnsmasq and iptables
         env: { HOSTS: "${{ inputs.block_hosts }}" }
         run: |
           sudo apt-get install -y -qq dnsmasq dnsutils >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq dnsmasq dnsutils >/dev/null; }
@@ -398,7 +399,7 @@ jobs:
           MODEL: ${{ inputs.model }}
           LLM_BASE_URL: ${{ inputs.llm_base_url }}
           LLM_API_KEY: ${{ (inputs.replay_traces == '' || inputs.repair != '') && secrets.LLM_API_KEY || '' }}
-          BLOCK_HOSTS: ${{ inputs.block_hosts }}
+          BLOCK_HOSTS: ${{ inputs.block_hosts != 'none' && inputs.block_hosts || '' }}
           RECORD_VIDEO: ${{ inputs.record_video }}
           REPLAY_PATH: ${{ inputs.replay_path }}
           MAP: ${{ inputs.map }}
@@ -537,7 +538,7 @@ jobs:
           MODEL: ${{ inputs.model }}
           LLM_BASE_URL: ${{ inputs.llm_base_url }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
-          BLOCK_HOSTS: ${{ inputs.block_hosts }}
+          BLOCK_HOSTS: ${{ inputs.block_hosts != 'none' && inputs.block_hosts || '' }}
           RECORD_VIDEO: ${{ inputs.record_video }}
         run: bash scripts/ios/run_agent.sh
 
@@ -617,7 +618,7 @@ jobs:
           MODEL: ${{ inputs.model }}
           LLM_BASE_URL: ${{ inputs.llm_base_url }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
-          BLOCK_HOSTS: ${{ inputs.block_hosts }}
+          BLOCK_HOSTS: ${{ inputs.block_hosts != 'none' && inputs.block_hosts || '' }}
           RECORD_VIDEO: ${{ inputs.record_video }}
         run: bash scripts/web/run_agent.sh
 
