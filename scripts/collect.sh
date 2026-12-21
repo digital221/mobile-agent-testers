@@ -5,14 +5,15 @@
 set -euo pipefail
 export PYTHONUTF8=1   # Python on Windows writes cp1252 otherwise: titles in Arabic or Turkish would stop it
 RUN=$1
-REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
+# JOKKO_TESTERS_REPO (21/12/2026): in a fork, gh repo view names the upstream template, not the testers repo.
+REPO=${JOKKO_TESTERS_REPO:-$(gh repo view --json nameWithOwner -q .nameWithOwner)}
 PRIV=${2:-$HOME/.mobile-agent-testers/${REPO//\//_}.pem}; OUT=${3:-runs/$1}
 # a clean start: what an earlier try left there makes gh refuse to extract ("file exists")
 rm -rf "$OUT/enc"; mkdir -p "$OUT/enc"
 # only the testers' results, one folder each (not the app, which is large, nor the build log)
 if [ -n "${LOCAL_STORE_HOST:-}" ]; then
   # Results kept on a self-hosted runner (repo variable LOCAL_STORE, no GitHub storage): copied over SSH, still encrypted.
-  STORE=${LOCAL_STORE:-$(gh variable get LOCAL_STORE)}
+  STORE=${LOCAL_STORE:-$(gh variable get LOCAL_STORE -R "$REPO")}
   case "$RUN" in *[!0-9]*) echo "run id must be numeric"; exit 1 ;; esac
   scp -q -r "$LOCAL_STORE_HOST:$STORE/$RUN/results-*" "$OUT/enc/" || { echo "No results on $LOCAL_STORE_HOST for run $RUN"; exit 1; }
 else
