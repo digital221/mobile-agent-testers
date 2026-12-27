@@ -16,9 +16,11 @@ esac
 REPO=${JOKKO_TESTERS_REPO:-digital221/jokko-testers}
 # block_hosts=none (21/12) : une valeur vide ou un espace est ignoré par GitHub et remet la liste par défaut, que le runner
 # sans sudo refuse ; les apps JOKKO n'appellent aucun de ces services d'analyse.
-gh workflow run agent-testers.yml -R "$REPO" \
+# Modèle : Claude par défaut (secret CLAUDE_CODE_OAUTH_TOKEN) ; JOKKO_TESTERS_MODEL=codex utilise OpenAI (secret OPENAI_API_KEY, payant à l'usage).
+MODEL=${JOKKO_TESTERS_MODEL:-sonnet}
+gh workflow run agent-testers.yml -R "$REPO" -f model="$MODEL" \
   -f android_personas="$P" -f ios_personas=none \
   -f app_id="$ID" \
   -f android_build='cp "${JOKKO_APK_DIR:-/Users/Shared/jokko-apk}/'"$1"'.apk" ./jokko-'"$1"'.apk' -f apk_path="jokko-$1.apk" \
   -f brief=briefs/jokko.md -f block_hosts=none
-echo "Lancé : $1 ($P). Suivi : gh run list -R $REPO --workflow agent-testers.yml ; résultats : bash scripts/collect.sh <id du run>"
+echo "Lancé : $1 ($P, modèle $MODEL). Suivi : gh run list -R $REPO --workflow agent-testers.yml ; résultats : bash scripts/collect.sh <id du run>"
